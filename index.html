@@ -181,6 +181,7 @@ section{padding:4.6rem 0}
 .total-box .total{font-family:"Cormorant Garamond",serif;font-size:2.8rem;font-weight:700;line-height:1.05;color:var(--lime2)}
 .total-box .saving{color:var(--lime);font-weight:600;min-height:1.5em}
 .builder .btn{margin-top:1.4rem}
+.builder .btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 @media(max-width:900px){.builder-grid{grid-template-columns:1fr}.total-box{text-align:left}}
 
 /* ritual / ingredients */
@@ -412,7 +413,7 @@ footer{background:#04180e;color:#b9c4a8;padding:2.4rem 0 calc(2.4rem + max(env(s
             <div class="saving" id="saving">Ahorrás $14.900 con la promo</div>
           </div>
         </div>
-        <a class="btn btn-lime" href="https://wa.link/0cog4i" target="_blank" rel="noopener">Confirmar mi combo por WhatsApp</a>
+        <a class="btn btn-lime" id="confirm-combo" href="https://wa.link/0cog4i" target="_blank" rel="noopener">Confirmar mi combo por WhatsApp</a>
       </div>
     </div>
   </section>
@@ -547,6 +548,7 @@ footer{background:#04180e;color:#b9c4a8;padding:2.4rem 0 calc(2.4rem + max(env(s
     return n===0?0:best;
   }
   function fmt(v){return '$'+v.toLocaleString('es-AR');}
+  var confirmCombo=document.getElementById('confirm-combo');
   function render(){
     var n=qty.piernas+qty.reparadora;
     document.getElementById('qty-piernas').textContent=qty.piernas;
@@ -557,6 +559,19 @@ footer{background:#04180e;color:#b9c4a8;padding:2.4rem 0 calc(2.4rem + max(env(s
     document.getElementById('saving').textContent=
       n===0?'Elegí al menos una crema':
       saving>0?'Ahorrás '+fmt(saving)+' con la promo':'Sumá otra y activá la promo −15%';
+    if(n===0){
+      confirmCombo.removeAttribute('href');
+      confirmCombo.setAttribute('aria-disabled','true');
+    }else{
+      var message=['¡Hola! Quiero confirmar mi pedido de Aromática del Sur 🌿',''];
+      if(qty.piernas>0)message.push('• '+qty.piernas+' × Descanso de Piernas — '+fmt(qty.piernas*UNIT)+' ('+fmt(UNIT)+' c/u)');
+      if(qty.reparadora>0)message.push('• '+qty.reparadora+' × Crema Reparadora — '+fmt(qty.reparadora*UNIT)+' ('+fmt(UNIT)+' c/u)');
+      message.push('','Subtotal: '+fmt(n*UNIT));
+      if(saving>0)message.push('Descuento por promo: '+fmt(saving));
+      message.push('*Total a pagar: '+fmt(total)+'*','','¡Gracias!');
+      confirmCombo.setAttribute('href','https://wa.me/5491164269509?text='+encodeURIComponent(message.join('\n')));
+      confirmCombo.removeAttribute('aria-disabled');
+    }
     document.querySelectorAll('[data-step]').forEach(function(b){
       var parts=b.getAttribute('data-step').split(':'), key=parts[0], d=+parts[1];
       b.disabled=(d<0&&qty[key]===0)||(d>0&&n>=9);
