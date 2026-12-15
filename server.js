@@ -15,15 +15,31 @@ const passwordHash=password?crypto.scryptSync(password,salt,32):null;
 const sessionKey=crypto.createHash('sha256').update(email+'\0'+password).digest();
 const cookie='aromatica_admin';
 let pool;
+let dbConfigError='missing_database_url';
+function dbReason(err){
+ const code=String(err?.code||'');
+ const msg=String(err?.message||'');
+ if(code==='DB_CONFIG')return dbConfigError;
+ if(code==='ECONNREFUSED')return 'connection_refused';
+ if(['ETIMEDOUT','EHOSTUNREACH','ENETUNREACH','ENOTFOUND','EAI_AGAIN'].includes(code)||/timeout/i.test(msg))return 'network_or_timeout';
+ if(code==='28P01'||code==='28000')return 'authentication_failed';
+ if(code==='3D000')return 'database_not_found';
+ if(code==='42501')return 'insufficient_permissions';
+ if(code.startsWith('ERR_TLS')||code.includes('CERT')||/SSL|TLS|certificate/i.test(msg))return 'tls_configuration';
+ return 'database_or_schema_error';
+}
 if(process.env.DATABASE_URL){
-  const url=new URL(process.env.DATABASE_URL);
+ try{
+  const url=new URL(process.env.DATABASE_URL.trim());
+  if(!['postgres:','postgresql:'].includes(url.protocol)||!url.hostname||!url.pathname.slice(1))throw Error('Invalid database URL');
   for(const k of ['sslmode','sslcert','sslkey','sslrootcert','ssl'])url.searchParams.delete(k);
   pool=new Pool({connectionString:url.href,ssl:process.env.DB_SSL==='disable'?false:{rejectUnauthorized:true,...(process.env.DB_CA_CERT?{ca:process.env.DB_CA_CERT.replace(/\\n/g,'\n')}:{})},max:5,connectionTimeoutMillis:5000,idleTimeoutMillis:30000,statement_timeout:10000});
-  pool.on('error',()=>console.error('PostgreSQL: conexión interrumpida'));
+  pool.on('error',err=>console.error('PostgreSQL:',dbReason(err)));
+ }catch{dbConfigError='invalid_database_url';console.error('PostgreSQL:',dbConfigError);}
 }
 let initializing;
 async function db(){
- if(!pool)throw Error('Database unavailable');
+ if(!pool)throw Object.assign(Error('Database unavailable'),{code:'DB_CONFIG'});
  if(!initializing)initializing=(async()=>{
  const client=await pool.connect();
  try{
@@ -96,7 +112,7 @@ app.put('/api/admin/site',auth,async(req,res)=>{
 });
 app.get('/api/health/db',async(req,res)=>{
  try{const p=await db();await p.query('SELECT 1');res.json({database:'connected'});}
- catch{res.status(503).json({database:'unavailable'});}
+ catch(err){const reason=dbReason(err);console.error('PostgreSQL:',reason);res.status(503).json({database:'unavailable',reason});}
 });
 app.get('/healthz',(req,res)=>res.json({ok:true}));
 app.get('/admin', (req,res)=>{
@@ -113,7 +129,7 @@ app.get('/original-media/:id',(req,res)=>{
 app.get('/custom.css',async(req,res)=>{const row=await getSite();res.set('Cache-Control','no-store').type('text/css').send(row.data.settings.css||'');});
 app.get(['/', '/index.html'],async(req,res)=>{
  try{const row=await getSite();res.set('Cache-Control','no-store').type('html').send(model.render(row.data));}
- catch{console.error('No se pudo cargar el catálogo');res.status(503).type('text').send('Tienda temporalmente no disponible. Intentá nuevamente.');}
+ catch(err){console.error('No se pudo cargar el catálogo:',dbReason(err));res.status(503).type('text').send('Tienda temporalmente no disponible. Intentá nuevamente.');}
 });
 app.use((req,res)=>res.status(404).type('text').send('No encontrado'));
 app.use((err,req,res,next)=>{
@@ -121,4 +137,4 @@ app.use((err,req,res,next)=>{
  console.error('Error de aplicación:',err.code||err.type||'internal');
  res.status(err.type==='entity.too.large'?413:err.status===400?400:503).json({error:err.type==='entity.too.large'?'Contenido demasiado grande (máximo 20 MB)':err.status===400?'Solicitud inválida':'Servicio temporalmente no disponible'});
 });
-app.listen(Number(process.env.PORT||8080),'0.0.0.0',()=>console.log('Aromática del Sur CMS iniciado'));
+app.listen(Number(process.env.PORT||8080),'0.0.0.0',()=>{console.log('Aromática del Sur CMS iniciado');db().then(()=>console.log('PostgreSQL: conectado e inicializado')).catch(err=>console.error('PostgreSQL:',dbReason(err)));});
