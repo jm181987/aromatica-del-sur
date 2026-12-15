@@ -85,9 +85,16 @@ async function load(){
 }
 function showLogin(){state=undefined;dirty=false;$('workspace').hidden=true;$('login').hidden=false;}
 $('login-form').addEventListener('submit',async e=>{
- e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));const b=e.currentTarget.querySelector('button');b.disabled=true;
- try{await api('login','POST',data);e.currentTarget.reset();await load();notice('Sesión iniciada');}
- catch(err){notice(err.message,true);}finally{b.disabled=false;}
+ e.preventDefault();
+ const form=e.currentTarget, b=form.querySelector('button');
+ if(b.disabled)return;
+ const data=Object.fromEntries(new FormData(form));b.disabled=true;
+ try{
+  await api('login','POST',data);
+  form.reset();
+  await load();
+  notice('Sesión iniciada');
+ }catch(err){notice(err.message,true);}finally{b.disabled=false;}
 });
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){activeTab=b.dataset.tab;render();}});
 $('save').addEventListener('click',async()=>{
@@ -100,4 +107,6 @@ $('logout').addEventListener('click',async()=>{
  try{await api('logout','POST',{});showLogin();notice('Sesión cerrada');}catch(err){if(err.status===401)showLogin();else notice(err.message,true);}
 });
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-load().catch(e=>{showLogin();if(e.status!==401)notice(e.message,true);});
+const loginButton=$('login-form').querySelector('button');
+loginButton.disabled=true;
+load().catch(e=>{showLogin();if(e.status!==401)notice(e.message,true);}).finally(()=>{loginButton.disabled=false;});
