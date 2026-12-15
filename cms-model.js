@@ -24,7 +24,7 @@ function seedProduct(el,i) {
   return {id:'p'+(i+1),name:p.find('h3').text(),eyebrow:p.find('.eyebrow').text(),description:p.children('div').last().children('p').not('.eyebrow').first().text(),price:Number(price.text().replace(/\D/g,'')),photo:img.attr('src'),alt:img.attr('alt')||'',tag:p.find('.p-tag').text(),ingredients:p.find('.chips li').map((_,e)=>$base(e).text()).get().join(', '),usageTitle:p.find('.how b').text(),usage:p.find('.how span').text(),size:p.find('.price small').text(),button:p.find('.buy-row a').text(),active:true};
 }
 function sectionName($,el) {
-  const n=$(el), s=n.closest('section,header,footer,.hero,.strip');
+  const n=$(el.type==='text'?el.parent:el), s=n.closest('section,header,footer,.hero,.strip');
   if(!s.length)return 'General';
   return s.attr('id')|| (s.is('header')?'Cabecera':s.is('footer')?'Pie':s.hasClass('hero')?'Portada':s.hasClass('strip')?'Cinta':s.find('.eyebrow').first().text()||'Sección');
 }
@@ -33,10 +33,10 @@ function fields($) {
   const skip='article.product,.builder-grid,.hero-note,.price-badge,.combo .amount,.combo .was,.combo .save,.combo .flag,script,style,svg';
   const excluded=n=>n.closest(skip).length>0;
   function add(el,kind,attr,value) {
-    const n=$(el); if(excluded(n))return;
+    const n=$(el.type==='text'?el.parent:el); if(excluded(n))return;
     const group=sectionName($,el);
     const key='f'+result.length;
-    result.push({key,group,kind,attr,value,el,label:kind==='text'?(n.parent().prop('tagName')||'Texto'):kind==='image'?(n.attr('alt')||'Imagen'):attr});
+    result.push({key,group,kind,attr,value,el,label:kind==='text'?(n.prop('tagName')||'Texto'):kind==='image'?(n.attr('alt')||n.attr('property')||n.attr('name')||'Imagen'):(n.attr('name')||n.attr('property')||attr||'Título')});
   }
   function walk(el) {
     if(el.type==='text' && el.data.trim() && el.parent && !excluded($(el.parent))) add(el,'text',null,el.data);
@@ -93,7 +93,7 @@ function render(state) {
   const range=active.length&&active.every(p=>p.price===min)?fmt(min):'Desde '+fmt(min);
   const duo=fmt(Math.max(0,2*min-discounts(2,s))),trio=fmt(Math.max(0,3*min-discounts(3,s)));
   const tokens=v=>v.replaceAll('{telefono}',s.phoneLabel).replaceAll('{instagram}','@'+s.instagram).replaceAll('{precio}',range).replaceAll('{duo}',duo).replaceAll('{trio}',trio).replaceAll('{ahorro_duo}',fmt(s.pairDiscount)).replaceAll('{ahorro_trio}',fmt(s.trioDiscount));
-  const auto=v=>tokens(v.replaceAll('11 6426-9509','{telefono}').replaceAll('@aromaticadelsur_','{instagram}').replaceAll('$84.900','{duo}').replaceAll('$119.900','{trio}').replaceAll('$49.900','{precio}'));
+  const auto=v=>tokens(v.replaceAll('11 6426-9509','{telefono}').replaceAll('@aromaticadelsur_','{instagram}').replaceAll('$84.900','{duo}').replaceAll('$119.900','{trio}').replaceAll('$49.900','{precio}').replaceAll('hasta −20%','hasta {ahorro_trio}').replaceAll('−20%','{ahorro_trio}').replaceAll('−15%','{ahorro_duo}'));
   for(const f of fields($)){
     const overridden=Object.hasOwn(state.fields,f.key), v=overridden?state.fields[f.key]:f.value;
     if(f.kind==='text')f.el.data=overridden?tokens(v):auto(v);
