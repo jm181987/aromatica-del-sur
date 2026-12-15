@@ -25,6 +25,10 @@ function dbReason(err){
  if(code==='28P01'||code==='28000')return 'authentication_failed';
  if(code==='3D000')return 'database_not_found';
  if(code==='42501')return 'insufficient_permissions';
+ if(/server does not support ssl|server does not support tls/i.test(msg))return 'tls_not_supported';
+ if(code==='ERR_TLS_CERT_ALTNAME_INVALID')return 'tls_hostname_mismatch';
+ if(['DEPTH_ZERO_SELF_SIGNED_CERT','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT','UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(code))return 'tls_untrusted_certificate';
+ if(code==='CERT_HAS_EXPIRED')return 'tls_certificate_expired';
  if(code.startsWith('ERR_TLS')||code.includes('CERT')||/SSL|TLS|certificate/i.test(msg))return 'tls_configuration';
  return 'database_or_schema_error';
 }
