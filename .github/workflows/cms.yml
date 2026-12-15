@@ -1,0 +1,53 @@
+name: CMS checks
+on:
+  push:
+    branches: [admin-postgresql]
+  pull_request:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: cms_test
+          POSTGRES_USER: cms_test
+          POSTGRES_PASSWORD: ephemeral_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cms_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: Test HTTP, auth and PostgreSQL
+        env:
+          DATABASE_URL: postgresql://cms_test:ephemeral_ci_only@localhost:5432/cms_test
+          DB_SSL: disable
+          ADMIN_EMAIL: test@example.invalid
+          ADMIN_PASSWORD: ephemeral_ci_only
+          PUBLIC_ORIGIN: http://localhost:8080
+        run: |
+          node server.js > /tmp/cms.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/api/health/db; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/api/health/db | grep connected
+          curl -fsS http://localhost:8080/ | grep -q 'shop-config'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/admin/site)" = 401
+          curl -fsS -c /tmp/cms.cookies -H 'Origin: http://localhost:8080' -H 'Content-Type: application/json' -H 'X-CMS-Request: 1' -d '{"email":"test@example.invalid","password":"ephemeral_ci_only"}' http://localhost:8080/api/admin/login
+          curl -fsS -b /tmp/cms.cookies http://localhost:8080/api/admin/site > /tmp/site.json
+          node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('/tmp/site.json'));d.site.products[0].price=59900;fs.writeFileSync('/tmp/save.json',JSON.stringify({site:d.site,revision:d.revision}));"
+          curl -fsS -b /tmp/cms.cookies -X PUT -H 'Origin: http://localhost:8080' -H 'Content-Type: application/json' -H 'X-CMS-Request: 1' --data-binary @/tmp/save.json http://localhost:8080/api/admin/site
+          curl -fsS http://localhost:8080/ > /tmp/store.html
+          grep -q '59.900' /tmp/store.html
